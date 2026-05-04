@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "A luxury product in the boutique.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "The name of the product." },
+        "description": { "type": "string", "description": "Detailed description of the product." },
+        "price": { "type": "number", "description": "Price in USD." },
+        "category": { "type": "string", "description": "Product category (e.g., Watches, Bags, Jewelry)." },
+        "images": { "type": "array", "items": { "type": "string" }, "description": "List of image URLs." },
+        "stock": { "type": "integer", "description": "Available stock quantity." },
+        "rating": { "type": "number", "description": "Average rating." },
+        "numReviews": { "type": "integer", "description": "Total number of reviews." },
+        "featured": { "type": "boolean", "description": "Whether the product is featured on the home page." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp." }
+      },
+      "required": ["name", "price", "category", "stock"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "A customer order.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "The ID of the user who placed the order." },
+        "items": { "type": "array", "items": { "type": "object" }, "description": "List of ordered items." },
+        "totalAmount": { "type": "number", "description": "Total order amount." },
+        "status": { "type": "string", "enum": ["pending", "shipped", "delivered"], "description": "Current status of the order." },
+        "shippingAddress": { "type": "object", "description": "Customer shipping address." },
+        "paymentMethod": { "type": "string", "description": "Payment method used." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Order creation timestamp." }
+      },
+      "required": ["userId", "items", "totalAmount", "status", "shippingAddress"]
+    },
+    "User": {
+      "title": "User",
+      "description": "User profile information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID." },
+        "email": { "type": "string", "description": "User email address." },
+        "displayName": { "type": "string", "description": "User's full name." },
+        "role": { "type": "string", "enum": ["user", "admin"], "description": "User role." },
+        "wishlist": { "type": "array", "items": { "type": "string" }, "description": "List of product IDs in wishlist." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Account creation timestamp." }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "A product review.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "description": "The ID of the product being reviewed." },
+        "userId": { "type": "string", "description": "The ID of the user who wrote the review." },
+        "userName": { "type": "string", "description": "Name of the reviewer." },
+        "rating": { "type": "integer", "description": "Rating from 1 to 5." },
+        "comment": { "type": "string", "description": "Review comment." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Review timestamp." }
+      },
+      "required": ["productId", "userId", "rating", "comment"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Global store settings.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Support email address." },
+        "location": { "type": "string", "description": "Store physical location." },
+        "phoneNumber": { "type": "string", "description": "Contact phone number." }
+      },
+      "required": ["email", "location", "phoneNumber"]
+    },
+    "Discount": {
+      "title": "Discount",
+      "description": "A discount offer applied to products or the cart.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "description": "The type of discount (e.g., Product-specific, Category, Percentage)." },
+        "value": { "type": "number", "description": "The value of the discount (percentage or fixed amount)." },
+        "description": { "type": "string", "description": "A description of the discount." },
+        "code": { "type": "string", "description": "The coupon code (if applicable)." },
+        "minAmount": { "type": "number", "description": "Minimum cart amount required for the discount." },
+        "category": { "type": "string", "description": "The category the discount applies to." },
+        "productId": { "type": "string", "description": "The ID of the product the discount applies to." },
+        "bundleProducts": { "type": "array", "items": { "type": "string" }, "description": "List of product IDs for bundle discounts." },
+        "isActive": { "type": "boolean", "description": "Whether the discount is currently active." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp." }
+      },
+      "required": ["type", "value", "description", "isActive"]
+    },
+    "InvoiceSettings": {
+      "title": "Invoice Settings",
+      "description": "Customization settings for generated invoices.",
+      "type": "object",
+      "properties": {
+        "invoiceName": { "type": "string", "description": "The name/title shown on the invoice (e.g., Tax Invoice)." },
+        "logoUrl": { "type": "string", "description": "URL of the store logo for invoices." },
+        "storeName": { "type": "string", "description": "Store name shown on invoice." },
+        "address": { "type": "string", "description": "Store address shown on invoice." },
+        "phone": { "type": "string", "description": "Contact phone shown on invoice." },
+        "email": { "type": "string", "description": "Contact email shown on invoice." },
+        "website": { "type": "string", "description": "Store website shown on invoice." },
+        "prefix": { "type": "string", "description": "Invoice number prefix (e.g., INV-)." },
+        "footerText": { "type": "string", "description": "Text shown at the bottom of the invoice." },
+        "terms": { "type": "string", "description": "Terms and conditions shown on invoice." },
+        "paymentText": { "type": "string", "description": "Payment instruction label." },
+        "contactText": { "type": "string", "description": "Contact instruction label." },
+        "customerPrefix": { "type": "string", "description": "Customer ID prefix." },
+        "currencySymbol": { "type": "string", "description": "Currency symbol (e.g., TK, $)." },
+        "labelBillTo": { "type": "string", "description": "Label for Bill To section." },
+        "labelTerms": { "type": "string", "description": "Label for Terms section." },
+        "pageSize": { "type": "string", "enum": ["a4", "a5"], "description": "Page size for the generated invoice PDF." }
+      },
+      "required": ["invoiceName", "storeName"]
+    },
+    "Policies": {
+      "title": "Policies",
+      "description": "Store policies shown in footer.",
+      "type": "object",
+      "properties": {
+        "shippingPolicy": { "type": "string" },
+        "returnPolicy": { "type": "string" },
+        "privacyPolicy": { "type": "string" },
+        "termsOfService": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/products/{productId}": { "schema": "Product", "description": "Collection of luxury products." },
+    "/products/{productId}/reviews/{reviewId}": { "schema": "Review", "description": "Subcollection of product reviews." },
+    "/orders/{orderId}": { "schema": "Order", "description": "Collection of customer orders." },
+    "/users/{userId}": { "schema": "User", "description": "Collection of user profiles." },
+    "/users/{userId}/purchasedProducts/{productId}": { "schema": "object", "description": "Record of products purchased by the user." },
+    "/settings/{settingId}": { "schema": "Settings", "description": "Collection of global store settings." },
+    "/settings/invoice": { "schema": "InvoiceSettings", "description": "Invoice customization settings." },
+    "/settings/policies": { "schema": "Policies", "description": "Store policies settings." },
+    "/discounts/{discountId}": { "schema": "Discount", "description": "Collection of discount offers." }
+  }
+}

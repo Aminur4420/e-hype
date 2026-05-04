@@ -1,0 +1,345 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: Firebase Auth UID
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required, email format)
+    //   - displayName: string (required)
+    //   - role: string (required, enum: ['user', 'admin'])
+    //   - wishlist: list (optional, list of product IDs)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // Collection: products
+    // Document ID: auto-generated
+    // Fields:
+    //   - name: string (required, 1-100 chars)
+    //   - description: string (required, 1-2000 chars)
+    //   - price: number (required, positive)
+    //   - category: string (required, enum: ['Watches', 'Bags', 'Jewelry', 'Accessories'])
+    //   - stock: number (required, non-negative)
+    //   - images: list (required, max 5, each a valid URL)
+    //   - rating: number (required, 0-5)
+    //   - numReviews: number (required, non-negative)
+    //   - featured: bool (optional)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // Collection: orders
+    // Document ID: auto-generated
+    // Fields:
+    //   - userId: string (required, matches auth.uid)
+    //   - items: list (required, max 50)
+    //   - totalAmount: number (required, positive)
+    //   - status: string (required, enum: ['pending', 'shipped', 'delivered', 'cancelled'])
+    //   - shippingAddress: map (required)
+    //   - paymentMethod: string (required)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // Collection: reviews
+    // Document ID: auto-generated
+    // Fields:
+    //   - productId: string (required)
+    //   - userId: string (required, matches auth.uid)
+    //   - userName: string (required)
+    //   - rating: number (required, 1-5)
+    //   - comment: string (required, 1-1000 chars)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // Collection: settings
+    // Document ID: contact
+    // Fields:
+    //   - email: string (required, email format)
+    //   - location: string (required)
+    //   - phoneNumber: string (required)
+    //   - whatsappNumber: string (optional)
+    //   - bkashNumber: string (required)
+    //   - nagadNumber: string (required)
+    //   - chatAutoMessage: string (required)
+    //
+    // Collection: chats
+    // Document ID: auto-generated (prefixed with chat_)
+    // Fields:
+    //   - userId: string (required)
+    //   - userEmail: string (required)
+    //   - userName: string (required)
+    //   - lastMessageAt: timestamp (required)
+    //   - messages: list (required, list of message objects)
+    //
+    // Collection: discounts
+    // Document ID: auto-generated
+    // Fields:
+    //   - type: string (required)
+    //   - value: number (required)
+    //   - description: string (required)
+    //   - code: string (optional)
+    //   - minAmount: number (optional)
+    //   - category: string (optional)
+    //   - productId: string (optional)
+    //   - bundleProducts: list (optional)
+    //   - isActive: bool (required)
+    //   - createdAt: string (required, ISO 8601)
+    //
+    // Collection: districts
+    // Document ID: auto-generated
+    // Fields:
+    //   - name: string (required)
+    //   - deliveryCharge: number (required, non-negative)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+         (request.auth.token.email == "mdzelan234@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string && dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function isTimestampOrDateString(val) {
+      return val is timestamp || isValidDateString(val);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    function isValidUser(data, userId) {
+      let requiredFields = ['uid', 'email', 'displayName', 'role', 'createdAt'];
+      let allowedFields = ['uid', 'email', 'displayName', 'role', 'createdAt', 'wishlist', 'isBlocked', 'shippingAddress', 'customAutoMessage'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.uid == userId &&
+             isValidEmail(data.email) &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 100 &&
+             data.role in ['user', 'admin'] &&
+             (!('wishlist' in data) || (data.wishlist is list && data.wishlist.size() <= 100)) &&
+             (!('customAutoMessage' in data) || (data.customAutoMessage is string && data.customAutoMessage.size() < 2000)) &&
+             isTimestampOrDateString(data.createdAt);
+    }
+
+    function isValidProduct(data) {
+      let requiredFields = ['name', 'description', 'price', 'category', 'stock', 'images', 'rating', 'numReviews', 'createdAt'];
+      let allowedFields = ['id', 'name', 'description', 'price', 'category', 'stock', 'images', 'rating', 'numReviews', 'createdAt', 'originalPrice', 'subcategory', 'brand', 'featured', 'bestSeller', 'sizes'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             data.description is string && data.description.size() > 0 && data.description.size() < 10000 &&
+             data.price is number && data.price > 0 &&
+             data.category is string && data.category.size() > 0 &&
+             data.stock is number && data.stock >= 0 &&
+             data.images is list && data.images.size() > 0 && data.images.size() <= 20 &&
+             data.rating is number && data.rating >= 0 && data.rating <= 5 &&
+             data.numReviews is number && data.numReviews >= 0 &&
+             isTimestampOrDateString(data.createdAt) &&
+             (!('originalPrice' in data) || (data.originalPrice is number && data.originalPrice > 0)) &&
+             (!('subcategory' in data) || (data.subcategory is string)) &&
+             (!('brand' in data) || (data.brand is string)) &&
+             (!('featured' in data) || (data.featured is bool)) &&
+             (!('bestSeller' in data) || (data.bestSeller is bool)) &&
+             (!('sizes' in data) || (data.sizes is list && data.sizes.size() <= 50)) &&
+             (!('id' in data) || (data.id is string));
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll(['userId', 'items', 'totalAmount', 'status', 'shippingAddress', 'paymentMethod', 'createdAt']) &&
+             data.userId == request.auth.uid &&
+             data.items is list && data.items.size() > 0 && data.items.size() <= 50 &&
+             data.totalAmount is number && data.totalAmount > 0 &&
+             data.status in ['pending', 'shipped', 'delivered', 'cancelled'] &&
+             data.shippingAddress is map &&
+             data.paymentMethod is string &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['productId', 'userId', 'userName', 'rating', 'comment', 'createdAt']) &&
+             data.productId is string &&
+             data.userId == request.auth.uid &&
+             data.userName is string && data.userName.size() > 0 &&
+             data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+             data.comment is string && data.comment.size() > 0 && data.comment.size() < 1000 &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidDiscount(data) {
+      return data.keys().hasAll(['type', 'value', 'description', 'isActive', 'createdAt']) &&
+             data.type is string &&
+             data.value is number &&
+             data.description is string && data.description.size() > 0 &&
+             data.isActive is bool &&
+             isValidDateString(data.createdAt);
+    }
+
+    function isValidSettings(data) {
+      let requiredFields = ['email', 'location', 'phoneNumber', 'bkashNumber', 'nagadNumber', 'chatAutoMessage'];
+      let allowedFields = ['email', 'location', 'phoneNumber', 'whatsappNumber', 'bkashNumber', 'nagadNumber', 'chatAutoMessage'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             (data.email == "" || isValidEmail(data.email)) &&
+             data.location is string && data.location.size() < 1000 &&
+             data.phoneNumber is string && data.phoneNumber.size() < 50 &&
+             (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() < 50)) &&
+             data.bkashNumber is string && data.bkashNumber.size() < 20 &&
+             data.nagadNumber is string && data.nagadNumber.size() < 20 &&
+             data.chatAutoMessage is string && data.chatAutoMessage.size() < 2000;
+    }
+
+    function isValidInvoiceSettings(data) {
+      let requiredFields = ['invoiceName', 'storeName'];
+      let allowedFields = ['invoiceName', 'logoUrl', 'storeName', 'address', 'phone', 'email', 'website', 'prefix', 'footerText', 'terms', 'paymentText', 'contactText', 'customerPrefix', 'currencySymbol', 'labelBillTo', 'labelTerms', 'pageSize'];
+      return data.keys().hasAll(requiredFields) &&
+             data.keys().hasOnly(allowedFields) &&
+             data.invoiceName is string && data.invoiceName.size() < 200 &&
+             data.storeName is string && data.storeName.size() < 200 &&
+             (!('logoUrl' in data) || (data.logoUrl is string && data.logoUrl.size() < 1048576)) &&
+             (!('address' in data) || (data.address is string && data.address.size() < 5000)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() < 100)) &&
+             (!('email' in data) || data.email == "" || (data.email is string && isValidEmail(data.email))) &&
+             (!('website' in data) || (data.website is string && data.website.size() < 500)) &&
+             (!('prefix' in data) || (data.prefix is string && data.prefix.size() < 50)) &&
+             (!('footerText' in data) || (data.footerText is string && data.footerText.size() < 5000)) &&
+             (!('terms' in data) || (data.terms is string && data.terms.size() < 10000)) &&
+             (!('paymentText' in data) || (data.paymentText is string && data.paymentText.size() < 1000)) &&
+             (!('contactText' in data) || (data.contactText is string && data.contactText.size() < 2000)) &&
+             (!('customerPrefix' in data) || (data.customerPrefix is string && data.customerPrefix.size() < 50)) &&
+             (!('currencySymbol' in data) || (data.currencySymbol is string && data.currencySymbol.size() < 20)) &&
+             (!('labelBillTo' in data) || (data.labelBillTo is string && data.labelBillTo.size() < 100)) &&
+             (!('labelTerms' in data) || (data.labelTerms is string && data.labelTerms.size() < 100)) &&
+             (!('pageSize' in data) || (data.pageSize in ['a4', 'a5']));
+    }
+
+    function isValidPolicies(data) {
+      let allowedFields = ['shippingPolicy', 'returnPolicy', 'privacyPolicy', 'termsOfService'];
+      return data.keys().hasOnly(allowedFields) &&
+             (!('shippingPolicy' in data) || (data.shippingPolicy is string && data.shippingPolicy.size() < 50000)) &&
+             (!('returnPolicy' in data) || (data.returnPolicy is string && data.returnPolicy.size() < 50000)) &&
+             (!('privacyPolicy' in data) || (data.privacyPolicy is string && data.privacyPolicy.size() < 50000)) &&
+             (!('termsOfService' in data) || (data.termsOfService is string && data.termsOfService.size() < 50000));
+    }
+
+    function isValidDistrict(data) {
+      return data.keys().hasAll(['name', 'deliveryCharge']) &&
+             data.keys().hasOnly(['name', 'deliveryCharge']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.deliveryCharge is number && data.deliveryCharge >= 0;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+    match /settings/{settingId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && (
+        (settingId == 'contact' && isValidSettings(request.resource.data)) ||
+        (settingId == 'invoice' && isValidInvoiceSettings(request.resource.data)) ||
+        (settingId == 'policies' && isValidPolicies(request.resource.data))
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && request.auth.uid == userId && isValidUser(request.resource.data, userId) && (request.resource.data.role == 'user' || isAdmin());
+      allow update: if (isOwner(userId) || isAdmin()) && isValidUser(request.resource.data, userId) && (request.resource.data.role == resource.data.role || isAdmin());
+
+      match /purchasedProducts/{productId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow write: if isOwner(userId) || isAdmin();
+      }
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidProduct(request.resource.data);
+      allow update: if isAdmin() && isValidProduct(request.resource.data);
+      allow delete: if isAdmin();
+
+      match /reviews/{reviewId} {
+        allow read: if true;
+        allow create: if isAuthenticated() && 
+                      isValidReview(request.resource.data) && 
+                      request.resource.data.productId == productId &&
+                      exists(/databases/$(database)/documents/users/$(request.auth.uid)/purchasedProducts/$(productId));
+        allow update: if isAuthenticated() && isOwner(resource.data.userId) && isValidReview(request.resource.data) && request.resource.data.productId == productId;
+        allow delete: if isAdmin() || (isAuthenticated() && isOwner(resource.data.userId));
+      }
+    }
+
+    match /orders/{orderId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidOrder(request.resource.data);
+      allow update: if isAdmin() && isValidOrder(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /chats/{chatId} {
+      allow read: if isAdmin() || 
+                   (resource == null) || 
+                   (resource.data.userId == 'anonymous') || 
+                   (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if true;
+      allow update: if isAdmin() || 
+                     (resource == null) ||
+                     (resource.data.userId == 'anonymous') || 
+                     (isAuthenticated() && resource.data.userId == request.auth.uid);
+    }
+
+    match /discounts/{discountId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidDiscount(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /brands/{brandId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /banners/{bannerId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /adminLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /districts/{districtId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && isValidDistrict(request.resource.data);
+      allow delete: if isAdmin();
+    }
+  }
+}
